@@ -20,50 +20,92 @@ button,.btn{border:0;display:block;width:100%;text-align:center;text-decoration:
 <main>
 <section class="card">
 <h2>Última medición oficial disponible</h2>
-<div id="loading" class="loading">Consultando datos del INA…</div>
+<div id="loading" class="loading">Consultando mediciones de Prefectura…</div>
 <div id="readingBox" class="hidden">
 <div class="reading"><span id="height">—</span><span class="unit"> m</span></div>
 <span id="status" class="status">Sin datos</span>
 <p id="measuredAt" class="muted"></p>
-<p id="source" class="note">Fuente: INA · Serie 32 · Estación Victoria – Prefectura Naval Argentina</p>
+<p id="source" class="note">Fuente: Prefectura Naval Argentina · estación Victoria · serie 32 (publicación vía INA).</p>
 </div>
 <div id="error" class="error hidden"></div>
-<div class="actions"><button id="refresh">Actualizar medición</button><a class="btn secondary" id="official" href="https://alerta.ina.gov.ar/a5/secciones" target="_blank" rel="noopener">Abrir visor oficial del INA</a></div>
-<p class="note">La aplicación muestra únicamente observaciones publicadas por la fuente. No estima ni interpola alturas.</p>
+<div class="actions">
+<button id="refresh">Actualizar medición</button>
+<a class="btn secondary" href="https://alerta.ina.gov.ar/a5/secciones?seriesId=32" target="_blank" rel="noopener">Abrir registro oficial de la estación</a>
+<a class="btn secondary" href="https://rioalert.com.ar/puertos/victoria" target="_blank" rel="noopener">Ver estación Victoria en RíoAlert</a>
+</div>
+<p class="note">Se muestran únicamente observaciones publicadas. No se incorporan pronósticos ni valores estimados. Los datos se sincronizan automáticamente cada 3 horas.</p>
 </section>
-<section class="card"><h2>Mediciones recientes</h2><div id="tableWrap" class="muted">Esperando datos…</div></section>
+<section class="card"><h2>Historial · últimos 7 días</h2><div id="tableWrap" class="muted">Esperando datos…</div></section>
 <section class="card"><h2>Niveles de referencia</h2>
 <p><span class="status normal">Debajo de alerta</span> Menos de 4,60 m</p>
 <p><span class="status alerta">Alerta</span> Desde 4,60 m</p>
 <p><span class="status evacuacion">Evacuación</span> Desde 5,90 m</p>
-<p class="note">Los niveles son referencias informativas. Seguí siempre las indicaciones de Prefectura, Defensa Civil y autoridades locales.</p></section>
+<p class="note">Referencias de la escala Victoria. Seguí siempre las indicaciones de Prefectura, Defensa Civil y autoridades locales.</p></section>
 </main>
 <footer>Río Victoria · Datos hidrológicos oficiales</footer>
 <script>
-const API='https://alerta.ina.gov.ar/a5/obs/puntual/series/32/observaciones';
+const DATA_URL='./data/victoria.json';
 const $=id=>document.getElementById(id);
 function pick(o,keys){for(const k of keys){if(o&&o[k]!==undefined&&o[k]!==null&&o[k]!=='')return o[k]}return null}
-function parseRows(data){if(Array.isArray(data))return data;if(data&&Array.isArray(data.observaciones))return data.observaciones;if(data&&Array.isArray(data.rows))return data.rows;if(data&&Array.isArray(data.data))return data.data;return []}
-function parseDate(o){return pick(o,['timestart','fecha','time','timestamp','fecha_hora','timeupdate','date','datetime'])}
-function parseValue(o){const v=pick(o,['valor','value','nivel','altura','observacion','result']);if(typeof v==='number')return v;if(typeof v==='string'){const n=Number(v.replace(',','.'));return Number.isFinite(n)?n:null}return null}
-function fmtDate(v){if(!v)return 'Fecha no informada';const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'})}
-function showError(msg){$('loading').classList.add('hidden');$('error').textContent=msg;$('error').classList.remove('hidden')}
-function setStatus(v){const el=$('status');el.className='status';if(v>=5.9){el.textContent='Nivel de evacuación';el.classList.add('evacuacion')}else if(v>=4.6){el.textContent='Nivel de alerta';el.classList.add('alerta')}else{el.textContent='Debajo del nivel de alerta';el.classList.add('normal')}}
-async function loadData(){
- $('refresh').disabled=true;$('refresh').textContent='Actualizando…';$('error').classList.add('hidden');$('loading').classList.remove('hidden');$('loading').textContent='Consultando datos del INA…';
- try{
-  const end=new Date(),start=new Date(end.getTime()-14*86400000);
-  const p=new URLSearchParams({timestart:start.toISOString().slice(0,10),timeend:end.toISOString().slice(0,10)});
-  const response=await fetch(API+'?'+p.toString(),{method:'GET',headers:{'Accept':'application/json'},cache:'no-store'});
-  if(!response.ok)throw new Error('El INA respondió con estado HTTP '+response.status+'.');
-  const data=await response.json();const rows=parseRows(data).map(o=>({raw:o,date:parseDate(o),value:parseValue(o)})).filter(x=>x.value!==null).sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
-  if(!rows.length)throw new Error('La consulta respondió, pero no se encontraron mediciones válidas en los últimos 14 días. Revisaremos la serie y el formato de respuesta.');
-  const latest=rows[0];$('height').textContent=latest.value.toFixed(2).replace('.',',');setStatus(latest.value);$('measuredAt').textContent='Fecha y hora de medición: '+fmtDate(latest.date);$('readingBox').classList.remove('hidden');$('loading').classList.add('hidden');
-  $('tableWrap').innerHTML='<table><thead><tr><th>Fecha y hora</th><th>Altura</th></tr></thead><tbody>'+rows.slice(0,10).map(x=>'<tr><td>'+fmtDate(x.date)+'</td><td><strong>'+x.value.toFixed(2).replace('.',',')+' m</strong></td></tr>').join('')+'</tbody></table>';
- }catch(e){$('loading').classList.add('hidden');$('readingBox').classList.add('hidden');showError('No se pudo conectar directamente con la API del INA. '+(e instanceof TypeError?'Puede tratarse de una restricción CORS del servidor. ':'')+e.message+'\nUsá el botón “Abrir visor oficial del INA” para consultar la fuente.');$('tableWrap').textContent='Sin datos disponibles.'}
- finally{$('refresh').disabled=false;$('refresh').textContent='Actualizar medición'}
+function parseRows(data){
+ if(Array.isArray(data))return data;
+ for(const k of ['observaciones','rows','data','resultados','results'])if(data&&Array.isArray(data[k]))return data[k];
+ return [];
 }
-$('refresh').addEventListener('click',loadData);loadData();
+function parseDate(o){
+ let v=pick(o,['timestart','fecha','time','timestamp','fecha_hora','timeupdate','date','datetime','fechaHora']);
+ if(typeof v==='number'){if(v<1e12)v*=1000;return new Date(v)}
+ if(!v)return null;
+ let d=new Date(v);
+ if(Number.isNaN(d.getTime()) && typeof v==='string') d=new Date(v.replace(' ','T'));
+ return Number.isNaN(d.getTime())?null:d;
+}
+function parseValue(o){
+ const v=pick(o,['valor','value','nivel','altura','observacion','result','lectura']);
+ if(typeof v==='number')return Number.isFinite(v)?v:null;
+ if(typeof v==='string'){const n=Number(v.trim().replace(',','.'));return Number.isFinite(n)?n:null}
+ return null;
+}
+function fmtDate(d){return d?d.toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'}):'Fecha no informada'}
+function setStatus(v){
+ const el=$('status');el.className='status';
+ if(v>=5.9){el.textContent='Nivel de evacuación';el.classList.add('evacuacion')}
+ else if(v>=4.6){el.textContent='Nivel de alerta';el.classList.add('alerta')}
+ else{el.textContent='Debajo del nivel de alerta';el.classList.add('normal')}
+}
+function showError(msg){$('error').textContent=msg;$('error').classList.remove('hidden')}
+async function loadData(){
+ $('refresh').disabled=true;$('refresh').textContent='Actualizando…';$('error').classList.add('hidden');
+ $('loading').classList.remove('hidden');$('loading').textContent='Consultando mediciones de Prefectura…';
+ try{
+  const response=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo leer el archivo de mediciones (HTTP '+response.status+').');
+  const data=await response.json();
+  const cutoff=Date.now()-7*86400000;
+  const rows=parseRows(data).map(o=>({date:parseDate(o),value:parseValue(o)}))
+   .filter(x=>x.date&&x.value!==null&&x.date.getTime()>=cutoff&&x.date.getTime()<=Date.now()+3600000)
+   .sort((a,b)=>b.date-a.date);
+  if(!rows.length)throw new Error('El archivo se actualizó, pero no contiene observaciones válidas de los últimos 7 días.');
+  const latest=rows[0];
+  $('height').textContent=latest.value.toFixed(2).replace('.',',');
+  setStatus(latest.value);
+  const ageHours=(Date.now()-latest.date.getTime())/3600000;
+  $('measuredAt').textContent='Fecha y hora de medición: '+fmtDate(latest.date)+(ageHours>36?' · Lectura con más de 36 horas de antigüedad.':'');
+  $('readingBox').classList.remove('hidden');
+  $('loading').classList.add('hidden');
+  $('tableWrap').innerHTML='<table><thead><tr><th>Fecha y hora</th><th>Altura</th></tr></thead><tbody>'+
+   rows.map(x=>'<tr><td>'+fmtDate(x.date)+'</td><td><strong>'+x.value.toFixed(2).replace('.',',')+' m</strong></td></tr>').join('')+
+   '</tbody></table>';
+  if(ageHours>36)showError('Atención: no hay una lectura reciente. Se conserva la última observación publicada, indicando su fecha y hora.');
+ }catch(e){
+  $('loading').classList.add('hidden');
+  $('readingBox').classList.add('hidden');
+  $('tableWrap').textContent='Sin historial disponible.';
+  showError('No se pudo actualizar la medición. '+e.message+' Revisá la fuente oficial desde el botón de arriba.');
+ }finally{$('refresh').disabled=false;$('refresh').textContent='Actualizar medición'}
+}
+$('refresh').addEventListener('click',loadData);
+loadData();
 if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 </body></html>
