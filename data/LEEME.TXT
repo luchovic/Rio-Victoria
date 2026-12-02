@@ -1,0 +1,2 @@
+Esta carpeta recibirá automáticamente data/victoria.json mediante GitHub Actions.
+No crear manualmente ese archivo: lo genera el flujo programado.
