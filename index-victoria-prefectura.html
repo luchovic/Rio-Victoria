@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123b56">
+<link rel="manifest" href="./manifest.webmanifest">
+<title>Río Victoria</title>
+<style>
+:root{--navy:#123b56;--blue:#176b87;--bg:#eef4f6;--ink:#173042;--muted:#5d7481;--line:#dce7eb;--green:#18794e;--yellow:#9a6700;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
+header{background:linear-gradient(140deg,#123b56,#176b87);color:white;padding:25px 20px 22px;border-radius:0 0 24px 24px}h1{font-size:25px;margin:0 0 5px}header p{margin:0;color:#d6e9ef;font-size:14px}
+main{max-width:720px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:17px;margin:0 0 14px;box-shadow:0 3px 14px #16384b12}h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted);font-size:13px;line-height:1.45}
+.reading{font-size:48px;font-weight:750;letter-spacing:-2px;line-height:1.1;margin:8px 0}.unit{font-size:18px;font-weight:600;letter-spacing:0}.status{display:inline-block;padding:7px 12px;border-radius:99px;font-size:13px;font-weight:700;background:#edf2f4;color:#435563}.status.normal{background:#e8f5ee;color:var(--green)}.status.alerta{background:#fff4d6;color:var(--yellow)}.status.evacuacion{background:#feeceb;color:var(--red)}
+button,.btn{border:0;display:block;width:100%;text-align:center;text-decoration:none;padding:14px 16px;border-radius:12px;background:var(--navy);color:white;font-weight:650;font-size:15px;cursor:pointer}.secondary{background:#e2edf1;color:var(--navy)}.actions{display:grid;gap:10px;margin-top:13px}.note{font-size:12px;color:var(--muted);line-height:1.5}.error{color:#9b2c24;background:#fff0ee;padding:11px;border-radius:10px;font-size:13px;line-height:1.4}.loading{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 5px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}td:last-child,th:last-child{text-align:right}.hidden{display:none}footer{text-align:center;padding:8px 12px 28px;color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<header><h1>🌊 Río Victoria</h1><p>Altura del río · Victoria, Entre Ríos</p></header>
+<main>
+<section class="card">
+<h2>Última medición oficial disponible</h2>
+<div id="loading" class="loading">Consultando mediciones de Prefectura…</div>
+<div id="readingBox" class="hidden">
+<div class="reading"><span id="height">—</span><span class="unit"> m</span></div>
+<span id="status" class="status">Sin datos</span>
+<p id="measuredAt" class="muted"></p>
+<p id="source" class="note">Fuente: Prefectura Naval Argentina · estación Victoria.</p>
+</div>
+<div id="error" class="error hidden"></div>
+<div class="actions">
+<button id="refresh">Actualizar medición</button>
+<a class="btn secondary" href="https://contenidosweb.prefecturanaval.gob.ar/alturas/" target="_blank" rel="noopener">Abrir datos oficiales de Prefectura</a>
+<a class="btn secondary" href="https://contenidosweb.prefecturanaval.gob.ar/alturas/?page=historico&amp;tiempo=7&amp;id=260" target="_blank" rel="noopener">Ver historial de Victoria</a>
+</div>
+<p class="note">Se muestran únicamente observaciones publicadas. No se incorporan pronósticos ni valores estimados. Los datos se sincronizan automáticamente cada 3 horas.</p>
+</section>
+<section class="card"><h2>Historial · últimos 7 días</h2><div id="tableWrap" class="muted">Esperando datos…</div></section>
+<section class="card"><h2>Niveles de referencia</h2>
+<p><span class="status normal">Debajo de alerta</span> Menos de 4,60 m</p>
+<p><span class="status alerta">Alerta</span> Desde 4,60 m</p>
+<p><span class="status evacuacion">Evacuación</span> Desde 4,90 m</p>
+<p class="note">Referencias de la escala Victoria. Seguí siempre las indicaciones de Prefectura, Defensa Civil y autoridades locales.</p></section>
+</main>
+<footer>Río Victoria · Datos hidrológicos oficiales</footer>
+<script>
+const DATA_URL='./data/victoria.json';
+const $=id=>document.getElementById(id);
+function pick(o,keys){for(const k of keys){if(o&&o[k]!==undefined&&o[k]!==null&&o[k]!=='')return o[k]}return null}
+function parseRows(data){
+ if(Array.isArray(data))return data;
+ for(const k of ['observaciones','rows','data','resultados','results'])if(data&&Array.isArray(data[k]))return data[k];
+ return [];
+}
+function parseDate(o){
+ let v=pick(o,['timestart','fecha','time','timestamp','fecha_hora','timeupdate','date','datetime','fechaHora']);
+ if(typeof v==='number'){if(v<1e12)v*=1000;return new Date(v)}
+ if(!v)return null;
+ let d=new Date(v);
+ if(Number.isNaN(d.getTime()) && typeof v==='string') d=new Date(v.replace(' ','T'));
+ return Number.isNaN(d.getTime())?null:d;
+}
+function parseValue(o){
+ const v=pick(o,['valor','value','nivel','altura','observacion','result','lectura']);
+ if(typeof v==='number')return Number.isFinite(v)?v:null;
+ if(typeof v==='string'){const n=Number(v.trim().replace(',','.'));return Number.isFinite(n)?n:null}
+ return null;
+}
+function fmtDate(d){return d?d.toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'}):'Fecha no informada'}
+function setStatus(v){
+ const el=$('status');el.className='status';
+ if(v>=4.9){el.textContent='Nivel de evacuación';el.classList.add('evacuacion')}
+ else if(v>=4.6){el.textContent='Nivel de alerta';el.classList.add('alerta')}
+ else{el.textContent='Debajo del nivel de alerta';el.classList.add('normal')}
+}
+function showError(msg){$('error').textContent=msg;$('error').classList.remove('hidden')}
+async function loadData(){
+ $('refresh').disabled=true;$('refresh').textContent='Actualizando…';$('error').classList.add('hidden');
+ $('loading').classList.remove('hidden');$('loading').textContent='Consultando mediciones de Prefectura…';
+ try{
+  const response=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
+  if(!response.ok)throw new Error('No se pudo leer el archivo de mediciones (HTTP '+response.status+').');
+  const data=await response.json();
+  const cutoff=Date.now()-7*86400000;
+  const rows=parseRows(data).map(o=>({date:parseDate(o),value:parseValue(o)}))
+   .filter(x=>x.date&&x.value!==null&&x.date.getTime()>=cutoff&&x.date.getTime()<=Date.now()+3600000)
+   .sort((a,b)=>b.date-a.date);
+  if(!rows.length)throw new Error('El archivo se actualizó, pero no contiene observaciones válidas de los últimos 7 días.');
+  const latest=rows[0];
+  $('height').textContent=latest.value.toFixed(2).replace('.',',');
+  setStatus(latest.value);
+  const ageHours=(Date.now()-latest.date.getTime())/3600000;
+  $('measuredAt').textContent='Fecha y hora de medición: '+fmtDate(latest.date)+(ageHours>36?' · Lectura con más de 36 horas de antigüedad.':'');
+  $('readingBox').classList.remove('hidden');
+  $('loading').classList.add('hidden');
+  $('tableWrap').innerHTML='<table><thead><tr><th>Fecha y hora</th><th>Altura</th></tr></thead><tbody>'+
+   rows.map(x=>'<tr><td>'+fmtDate(x.date)+'</td><td><strong>'+x.value.toFixed(2).replace('.',',')+' m</strong></td></tr>').join('')+
+   '</tbody></table>';
+  if(ageHours>36)showError('Atención: no hay una lectura reciente. Se conserva la última observación publicada, indicando su fecha y hora.');
+ }catch(e){
+  $('loading').classList.add('hidden');
+  $('readingBox').classList.add('hidden');
+  $('tableWrap').textContent='Sin historial disponible.';
+  showError('No se pudo actualizar la medición. '+e.message+' Revisá la fuente oficial desde el botón de arriba.');
+ }finally{$('refresh').disabled=false;$('refresh').textContent='Actualizar medición'}
+}
+$('refresh').addEventListener('click',loadData);
+loadData();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
