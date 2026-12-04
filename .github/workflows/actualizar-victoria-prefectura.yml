@@ -1,0 +1,166 @@
+name: Actualizar datos del río Victoria
+
+on:
+  schedule:
+    - cron: "15 */3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-victoria
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Obtener mediciones oficiales de Prefectura
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          python -m pip install --quiet beautifulsoup4
+
+          curl --fail --silent --show-error --location \
+            'https://contenidosweb.prefecturanaval.gob.ar/alturas/' \
+            --header 'User-Agent: Mozilla/5.0 Rio-Victoria-monitor' \
+            --output /tmp/prefectura_actual.html
+
+          curl --fail --silent --show-error --location \
+            'https://contenidosweb.prefecturanaval.gob.ar/alturas/?page=historico&tiempo=7&id=260' \
+            --header 'User-Agent: Mozilla/5.0 Rio-Victoria-monitor' \
+            --output /tmp/prefectura_historico.html
+
+          python <<'PY'
+          import json
+          import re
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from bs4 import BeautifulSoup
+
+          ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
+          now = datetime.now(ZONE)
+          cutoff = now - timedelta(days=7)
+          output = Path("data/victoria.json")
+
+          def to_iso(value):
+              return value.astimezone(ZONE).isoformat(timespec="seconds")
+
+          def parse_pref_date(value):
+              value = re.sub(r"\s+", " ", value.strip())
+              return datetime.strptime(value, "%d/%b/%y - %H%M").replace(tzinfo=ZONE)
+
+          records = {}
+
+          # Incorporar el historial oficial publicado por Prefectura.
+          historic = BeautifulSoup(
+              Path("/tmp/prefectura_historico.html").read_text(encoding="utf-8", errors="replace"),
+              "html.parser"
+          )
+          for tr in historic.find_all("tr"):
+              text = " ".join(tr.stripped_strings)
+              match = re.search(r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s+([0-9]+(?:\.[0-9]+)?)\s*Mts", text, re.I)
+              if match:
+                  measured = datetime.strptime(match.group(1), "%Y-%m-%d %H:%M").replace(tzinfo=ZONE)
+                  value = float(match.group(2))
+                  if cutoff <= measured <= now + timedelta(hours=1):
+                      records[to_iso(measured)] = {"fecha": to_iso(measured), "valor": value}
+
+          # La portada de Prefectura contiene el último registro y el anterior
+          # de cada puerto. Extraemos exclusivamente la fila VICTORIA.
+          current = BeautifulSoup(
+              Path("/tmp/prefectura_actual.html").read_text(encoding="utf-8", errors="replace"),
+              "html.parser"
+          )
+          victoria_row = None
+          for tr in current.find_all("tr"):
+              cells = [re.sub(r"\s+", " ", " ".join(td.stripped_strings)).strip()
+                       for td in tr.find_all(["td", "th"])]
+              cells = [c for c in cells if c]
+              if cells and cells[0].strip().upper() == "VICTORIA":
+                  victoria_row = " ".join(cells)
+                  break
+
+          if not victoria_row:
+              raise SystemExit("No se encontró la fila VICTORIA en la página principal de Prefectura.")
+
+          # Campos visibles en la fila: puerto, río, último registro,
+          # variación, período, fecha/hora, estado, registro anterior,
+          # fecha anterior, alerta y evacuación.
+          match = re.search(
+              r"^VICTORIA\s+PARANA\s+([0-9]+(?:\.[0-9]+)?)\s+"
+              r"[-+]?[0-9]+(?:\.[0-9]+)?\s+\d+\s+"
+              r"(\d{2}/[A-Z]{3}/\d{2}\s*-\s*\d{4})\s+"
+              r".*?\s+([0-9]+(?:\.[0-9]+)?)\s+"
+              r"(\d{2}/[A-Z]{3}/\d{2}\s*-\s*\d{4})\s+"
+              r"([0-9]+(?:\.[0-9]+)?)\s+([0-9]+(?:\.[0-9]+)?)$",
+              victoria_row,
+              re.I
+          )
+          if not match:
+              raise SystemExit("Se encontró Victoria, pero no se pudo interpretar su fila: " + victoria_row)
+
+          latest_value, latest_date, previous_value, previous_date, alert_level, evacuation_level = match.groups()
+
+          for date_text, value_text in [(latest_date, latest_value), (previous_date, previous_value)]:
+              measured = parse_pref_date(date_text)
+              if cutoff <= measured <= now + timedelta(hours=1):
+                  records[to_iso(measured)] = {
+                      "fecha": to_iso(measured),
+                      "valor": float(value_text)
+                  }
+
+          # Conservar únicamente datos de Prefectura guardados por ejecuciones
+          # anteriores. No importar el JSON antiguo de INA.
+          if output.exists():
+              try:
+                  previous = json.loads(output.read_text(encoding="utf-8"))
+                  if isinstance(previous, dict) and previous.get("fuente") == "Prefectura Naval Argentina":
+                      for item in previous.get("observaciones", []):
+                          date_text = item.get("fecha")
+                          value = item.get("valor")
+                          if date_text and value is not None:
+                              measured = datetime.fromisoformat(date_text)
+                              if cutoff <= measured <= now + timedelta(hours=1):
+                                  records[to_iso(measured)] = {
+                                      "fecha": to_iso(measured),
+                                      "valor": float(value)
+                                  }
+              except (ValueError, TypeError, AttributeError):
+                  raise SystemExit("El JSON anterior de Prefectura no pudo leerse; se cancela para no perder datos.")
+
+          observations = sorted(records.values(), key=lambda x: x["fecha"], reverse=True)
+          if not observations:
+              raise SystemExit("Prefectura no devolvió observaciones válidas; no se modifica el archivo.")
+
+          result = {
+              "fuente": "Prefectura Naval Argentina",
+              "puerto": "Victoria",
+              "alerta": float(alert_level),
+              "evacuacion": float(evacuation_level),
+              "actualizado": to_iso(now),
+              "observaciones": observations
+          }
+          output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(f"Registros guardados: {len(observations)}")
+          print(f"Última lectura: {observations[0]['fecha']} - {observations[0]['valor']} m")
+          print(f"Alerta: {alert_level} m | Evacuación: {evacuation_level} m")
+          PY
+
+      - name: Guardar nueva lectura en GitHub Pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/victoria.json
+          if git diff --cached --quiet; then
+            echo "No hubo cambios en las observaciones."
+          else
+            git commit -m "Actualizar mediciones oficiales de Prefectura"
+            git push
+          fi
