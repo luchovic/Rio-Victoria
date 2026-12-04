@@ -8,9 +8,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: actualizar-victoria
-  cancel-in-progress: false
 
 jobs:
   actualizar:
