@@ -222,7 +222,13 @@ async function loadData() {
   }
 }
 
-$('refresh').addEventListener('click', loadData);
+window.addEventListener('error', e => {
+  $('loading').textContent = 'ERROR: ' + e.message;
+});
+
+window.addEventListener('unhandledrejection', e => {
+  $('loading').textContent = 'ERROR: ' + e.reason;
+});
 loadData();
 
 if ('serviceWorker' in navigator) {
