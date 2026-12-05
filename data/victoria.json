@@ -1,1 +1,14 @@
-[{"id":29891663197,"tipo":"puntual","series_id":32,"timestart":"2026-11-26T03:00:00.000Z","timeend":"2026-11-26T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-11-26T13:34:22.156Z","valor":5.36,"stats":null},{"id":29902207970,"tipo":"puntual","series_id":32,"timestart":"2026-11-27T03:00:00.000Z","timeend":"2026-11-27T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-11-27T14:36:44.033Z","valor":5.36,"stats":null},{"id":29912592702,"tipo":"puntual","series_id":32,"timestart":"2026-11-28T03:00:00.000Z","timeend":"2026-11-28T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-11-28T15:00:39.584Z","valor":5.38,"stats":null},{"id":29934290793,"tipo":"puntual","series_id":32,"timestart":"2026-11-29T03:00:00.000Z","timeend":"2026-11-29T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-11-30T16:39:52.158Z","valor":5.4,"stats":null},{"id":29934290794,"tipo":"puntual","series_id":32,"timestart":"2026-11-30T03:00:00.000Z","timeend":"2026-11-30T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-11-30T16:39:52.158Z","valor":5.41,"stats":null},{"id":29943709620,"tipo":"puntual","series_id":32,"timestart":"2026-12-01T03:00:00.000Z","timeend":"2026-12-01T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-12-01T14:43:32.329Z","valor":5.42,"stats":null},{"id":29954061881,"tipo":"puntual","series_id":32,"timestart":"2026-12-02T03:00:00.000Z","timeend":"2026-12-02T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-12-02T14:38:41.504Z","valor":5.5,"stats":null},{"id":29964087109,"tipo":"puntual","series_id":32,"timestart":"2026-12-03T03:00:00.000Z","timeend":"2026-12-03T03:00:00.000Z","nombre":"upsertObservacionesPuntual","descripcion":null,"unit_id":null,"timeupdate":"2026-12-03T15:00:30.981Z","valor":5.5,"stats":null}]
+{
+  "fuente": "Prefectura Naval Argentina",
+  "intermediario": "Copernicus",
+  "puerto": "Victoria",
+  "alerta": 4.6,
+  "evacuacion": 4.9,
+  "actualizado": "2026-12-05T10:11:10-03:00",
+  "observaciones": [
+    {
+      "fecha": "2026-12-05T08:00:00-03:00",
+      "valor": 5.36
+    }
+  ]
+}
