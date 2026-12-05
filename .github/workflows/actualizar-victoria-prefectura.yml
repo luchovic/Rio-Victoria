@@ -122,21 +122,6 @@ jobs:
               if cutoff <= measured <= now + timedelta(hours=1):
                   records[to_iso(measured)] = {
                       "fecha": to_iso(measured),
-                      "valor": float(value_text)
-                  }
-
-          # Conservar únicamente datos de Prefectura guardados por ejecuciones
-          # anteriores. No importar el JSON antiguo de INA.
-          if output.exists():
-              try:
-                  previous = json.loads(output.read_text(encoding="utf-8"))
-                  if isinstance(previous, dict) and previous.get("fuente") == "Prefectura Naval Argentina":
-                      for item in previous.get("observaciones", []):
-                          date_text = item.get("fecha")
-                          value = item.get("valor")
-                          if date_text and value is not None:
-                              measured = datetime.fromisoformat(date_text)
-                              if cutoff <= measured <= now + timedelta(hours=1):
 
       - name: Obtener mediciones de Victoria
         shell: bash
