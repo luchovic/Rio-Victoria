@@ -154,6 +154,7 @@ function showError(msg) {
 }
 
 async function loadData() {
+  $('loading').textContent = 'PRUEBA: la función de actualización se está ejecutando';
   const btn = $('refresh');
   btn.disabled = true;
   btn.textContent = 'Actualizando…';
