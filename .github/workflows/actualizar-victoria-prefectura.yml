@@ -137,39 +137,122 @@ jobs:
                           if date_text and value is not None:
                               measured = datetime.fromisoformat(date_text)
                               if cutoff <= measured <= now + timedelta(hours=1):
-                                  records[to_iso(measured)] = {
-                                      "fecha": to_iso(measured),
-                                      "valor": float(value)
+
+      - name: Obtener mediciones de Victoria
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          python -m pip install --quiet beautifulsoup4
+
+          echo "Descargando lectura publicada por Copernicus..."
+          curl -fLsS --connect-timeout 20 --max-time 60 \
+            'https://copernicus.com.ar/rio/victoria' \
+            -o /tmp/victoria.html
+
+          python <<'PY'
+          import json
+          import re
+          import html
+          from datetime import datetime, timedelta
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from bs4 import BeautifulSoup
+
+          ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
+          now = datetime.now(ZONE)
+          cutoff = now - timedelta(days=7)
+          output = Path("data/victoria.json")
+
+          # La página contiene el dato de Prefectura en formato HTML escapado.
+          raw = Path("/tmp/victoria.html").read_text(
+              encoding="utf-8", errors="replace"
+          )
+          soup = BeautifulSoup(html.unescape(raw), "html.parser")
+
+          value_element = soup.find("div", class_="v")
+          date_element = soup.find("p", class_="f")
+
+          if not value_element or not date_element:
+              raise SystemExit("No se encontraron la lectura y su fecha.")
+
+          value_text = value_element.get_text(" ", strip=True).replace("\xa0", " ")
+          date_text = date_element.get_text(" ", strip=True).replace("\xa0", " ")
+
+          value_match = re.search(r"([0-9]+(?:[,.][0-9]+)?)\s*m", value_text, re.I)
+          date_match = re.search(
+              r"(\d{1,2}/\d{1,2}/\d{4}),?\s*(\d{1,2}:\d{2})",
+              date_text
+          )
+
+          if not value_match or not date_match:
+              raise SystemExit(
+                  f"No se pudo interpretar la lectura: {value_text} / {date_text}"
+              )
+
+          value = float(value_match.group(1).replace(",", "."))
+          measured = datetime.strptime(
+              date_match.group(1) + " " + date_match.group(2),
+              "%d/%m/%Y %H:%M"
+          ).replace(tzinfo=ZONE)
+
+          if measured < cutoff or measured > now + timedelta(hours=1):
+              raise SystemExit("La fecha de la lectura está fuera del período esperado.")
+
+          def to_iso(date):
+              return date.astimezone(ZONE).isoformat(timespec="seconds")
+
+          records = {}
+
+          # Conservar las mediciones anteriores de Prefectura de los últimos 7 días.
+          if output.exists():
+              try:
+                  previous = json.loads(output.read_text(encoding="utf-8"))
+                  if (
+                      isinstance(previous, dict)
+                      and previous.get("fuente") == "Prefectura Naval Argentina"
+                  ):
+                      for item in previous.get("observaciones", []):
+                          date_text = item.get("fecha")
+                          old_value = item.get("valor")
+                          if date_text and old_value is not None:
+                              old_date = datetime.fromisoformat(date_text)
+                              if cutoff <= old_date <= now + timedelta(hours=1):
+                                  records[to_iso(old_date)] = {
+                                      "fecha": to_iso(old_date),
+                                      "valor": float(old_value)
                                   }
               except (ValueError, TypeError, AttributeError):
-                  raise SystemExit("El JSON anterior de Prefectura no pudo leerse; se cancela para no perder datos.")
+                  raise SystemExit("No se pudo leer el historial anterior. Se cancela.")
 
-          observations = sorted(records.values(), key=lambda x: x["fecha"], reverse=True)
-          if not observations:
-              raise SystemExit("Prefectura no devolvió observaciones válidas; no se modifica el archivo.")
+          # Agregar o actualizar la lectura más reciente.
+          records[to_iso(measured)] = {
+              "fecha": to_iso(measured),
+              "valor": value
+          }
+
+          observations = sorted(
+              records.values(),
+              key=lambda item: item["fecha"],
+              reverse=True
+          )
 
           result = {
               "fuente": "Prefectura Naval Argentina",
+              "intermediario": "Copernicus",
               "puerto": "Victoria",
-              "alerta": float(alert_level),
-              "evacuacion": float(evacuation_level),
+              "alerta": 4.60,
+              "evacuacion": 4.90,
               "actualizado": to_iso(now),
               "observaciones": observations
           }
-          output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-          print(f"Registros guardados: {len(observations)}")
-          print(f"Última lectura: {observations[0]['fecha']} - {observations[0]['valor']} m")
-          print(f"Alerta: {alert_level} m | Evacuación: {evacuation_level} m")
-          PY
 
-      - name: Guardar nueva lectura en GitHub Pages
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/victoria.json
-          if git diff --cached --quiet; then
-            echo "No hubo cambios en las observaciones."
-          else
-            git commit -m "Actualizar mediciones oficiales de Prefectura"
-            git push
-          fi
+          output.write_text(
+              json.dumps(result, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8"
+          )
+
+          print(f"Registros guardados: {len(observations)}")
+          print(f"Última lectura: {to_iso(measured)} - {value:.2f} m")
+          print("Nivel de alerta: 4.60 m | Evacuación: 4.90 m")
+          PY
