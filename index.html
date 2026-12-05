@@ -103,34 +103,132 @@ async function loadData(){
  $('refresh').disabled=true;$('refresh').textContent='Actualizando…';$('error').classList.add('hidden');
  $('loading').classList.remove('hidden');$('loading').textContent='Consultando mediciones de Prefectura…';
  try{
-  const response=await fetch(DATA_URL+'?t='+Date.now(),{cache:'no-store'});
-  if(!response.ok)throw new Error('No se pudo leer el archivo de mediciones (HTTP '+response.status+').');
-  const data=await response.json();
-  const cutoff=Date.now()-7*86400000;
-  const rows=parseRows(data).map(o=>({date:parseDate(o),value:parseValue(o)}))
-   .filter(x=>x.date&&x.value!==null&&x.date.getTime()>=cutoff&&x.date.getTime()<=Date.now()+3600000)
-   .sort((a,b)=>b.date-a.date);
-  if(!rows.length)throw new Error('El archivo se actualizó, pero no contiene observaciones válidas de los últimos 7 días.');
-  const latest=rows[0];
-  $('height').textContent=latest.value.toFixed(2).replace('.',',');
-  setStatus(latest.value);
-  const ageHours=(Date.now()-latest.date.getTime())/3600000;
-  $('measuredAt').textContent='Fecha y hora de medición: '+fmtDate(latest.date)+(ageHours>36?' · Lectura con más de 36 horas de antigüedad.':'');
-  $('readingBox').classList.remove('hidden');
-  $('loading').classList.add('hidden');
-  $('tableWrap').innerHTML='<table><thead><tr><th>Fecha y hora</th><th>Altura</th></tr></thead><tbody>'+
-   rows.map(x=>'<tr><td>'+fmtDate(x.date)+'</td><td><strong>'+x.value.toFixed(2).replace('.',',')+' m</strong></td></tr>').join('')+
-   '</tbody></table>';
-  if(ageHours>36)showError('Atención: no hay una lectura reciente. Se conserva la última observación publicada, indicando su fecha y hora.');
- }catch(e){
-  $('loading').classList.add('hidden');
-  $('readingBox').classList.add('hidden');
-  $('tableWrap').textContent='Sin historial disponible.';
-  showError('No se pudo actualizar la medición. '+e.message+' Revisá la fuente oficial desde el botón de arriba.');
- }finally{$('refresh').disabled=false;$('refresh').textContent='Actualizar medición'}
+const DATA_URL = './data/victoria.json';
+
+const $ = id => document.getElementById(id);
+
+function parseRows(data) {
+  return Array.isArray(data) ? data :
+    (Array.isArray(data.observaciones) ? data.observaciones : []);
 }
-$('refresh').addEventListener('click',loadData);
+
+function parseDate(o) {
+  const v = o.fecha || o.timestart || o.time || o.timestamp;
+  if (!v) return null;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseValue(o) {
+  const v = o.valor ?? o.value ?? o.altura;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+}
+
+function fmtDate(d) {
+  return d.toLocaleString('es-AR', {
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  });
+}
+
+function setStatus(v) {
+  const el = $('status');
+  el.className = 'status';
+
+  if (v >= 4.9) {
+    el.textContent = 'Nivel de evacuación';
+    el.classList.add('evacuacion');
+  } else if (v >= 4.6) {
+    el.textContent = 'Nivel de alerta';
+    el.classList.add('alerta');
+  } else {
+    el.textContent = 'Debajo del nivel de alerta';
+    el.classList.add('normal');
+  }
+}
+
+function showError(msg) {
+  $('error').textContent = msg;
+  $('error').classList.remove('hidden');
+}
+
+async function loadData() {
+  const btn = $('refresh');
+  btn.disabled = true;
+  btn.textContent = 'Actualizando…';
+  $('error').classList.add('hidden');
+  $('loading').classList.remove('hidden');
+  $('loading').textContent = 'Consultando mediciones de Prefectura…';
+
+  try {
+    const response = await fetch(DATA_URL + '?t=' + Date.now(), {
+      cache: 'no-store'
+    });
+
+    if (!response.ok) {
+      throw new Error('Error HTTP ' + response.status);
+    }
+
+    const data = await response.json();
+    const cutoff = Date.now() - 7 * 86400000;
+
+    const rows = parseRows(data)
+      .map(o => ({ date: parseDate(o), value: parseValue(o) }))
+      .filter(x =>
+        x.date &&
+        x.value !== null &&
+        x.date.getTime() >= cutoff &&
+        x.date.getTime() <= Date.now() + 3600000
+      )
+      .sort((a, b) => b.date - a.date);
+
+    if (!rows.length) {
+      throw new Error('No hay mediciones válidas en los últimos 7 días.');
+    }
+
+    const latest = rows[0];
+
+    $('height').textContent =
+      latest.value.toFixed(2).replace('.', ',');
+
+    setStatus(latest.value);
+
+    $('measuredAt').textContent =
+      'Fecha y hora de medición: ' + fmtDate(latest.date);
+
+    $('source').textContent =
+      'Fuente: Prefectura Naval Argentina · estación Victoria (publicación vía Copernicus).';
+
+    $('readingBox').classList.remove('hidden');
+    $('loading').classList.add('hidden');
+
+    $('tableWrap').innerHTML =
+      '<table><thead><tr><th>Fecha y hora</th><th>Altura</th></tr></thead><tbody>' +
+      rows.map(x =>
+        '<tr><td>' + fmtDate(x.date) + '</td><td><strong>' +
+        x.value.toFixed(2).replace('.', ',') + ' m</strong></td></tr>'
+      ).join('') +
+      '</tbody></table>';
+
+  } catch (e) {
+    $('loading').classList.add('hidden');
+    $('readingBox').classList.add('hidden');
+    $('tableWrap').textContent = 'Sin historial disponible.';
+    showError('No se pudo actualizar la medición. ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Actualizar medición';
+  }
+}
+
+$('refresh').addEventListener('click', loadData);
 loadData();
-if('serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
 </script>
 </body></html>
