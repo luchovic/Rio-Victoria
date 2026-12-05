@@ -69,9 +69,18 @@ function parseValue(o){
 function fmtDate(d){return d?d.toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'}):'Fecha no informada'}
 function setStatus(v){
  const el=$('status');el.className='status';
- if(v>=5.9){el.textContent='Nivel de evacuación';el.classList.add('evacuacion')}
- else if(v>=4.6){el.textContent='Nivel de alerta';el.classList.add('alerta')}
- else{el.textContent='Debajo del nivel de alerta';el.classList.add('normal')}
+ if(v>=4.9){
+   el.textContent='Nivel de evacuación';
+   el.classList.add('evacuacion')
+ }
+ else if(v>=4.6){
+   el.textContent='Nivel de alerta';
+   el.classList.add('alerta')
+ }
+ else{
+   el.textContent='Debajo del nivel de alerta';
+   el.classList.add('normal')
+ }
 }
 function showError(msg){$('error').textContent=msg;$('error').classList.remove('hidden')}
 async function loadData(){
