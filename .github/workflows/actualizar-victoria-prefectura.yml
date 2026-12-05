@@ -13,20 +13,20 @@ jobs:
   actualizar:
     runs-on: ubuntu-latest
     steps:
-       - name: Descargar repositorio
-         uses: actions/checkout@v4
-      
-       - name: Probar conexión con fuente alternativa
-         run: |
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Probar conexión con fuente alternativa
+        run: |
           set -euo pipefail
           curl -fLsS --connect-timeout 20 --max-time 60 \
-          'https://copernicus.com.ar/rio/victoria' \
-          -o /tmp/victoria.html
+            'https://copernicus.com.ar/rio/victoria' \
+            -o /tmp/victoria.html
           grep -i -C 2 'Lectura del' /tmp/victoria.html | head -20
         
-       - name: Obtener mediciones oficiales de Prefectura
-         shell: bash
-         run: |
+      - name: Obtener mediciones oficiales de Prefectura
+        shell: bash
+        run: |
           set -euo pipefail
           mkdir -p data
           python -m pip install --quiet beautifulsoup4
