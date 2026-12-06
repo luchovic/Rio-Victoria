@@ -44,72 +44,14 @@ button,.btn{border:0;display:block;width:100%;text-align:center;text-decoration:
 </main>
 <footer>Río Victoria · Datos hidrológicos oficiales</footer>
 <script>
-const DATA_URL='./data/victoria.json';
-const $=id=>document.getElementById(id);
-function pick(o,keys){for(const k of keys){if(o&&o[k]!==undefined&&o[k]!==null&&o[k]!=='')return o[k]}return null}
-function parseRows(data){
- if(Array.isArray(data))return data;
- for(const k of ['observaciones','rows','data','resultados','results'])if(data&&Array.isArray(data[k]))return data[k];
- return [];
-}
-function parseDate(o){
- let v=pick(o,['timestart','fecha','time','timestamp','fecha_hora','timeupdate','date','datetime','fechaHora']);
- if(typeof v==='number'){if(v<1e12)v*=1000;return new Date(v)}
- if(!v)return null;
- let d=new Date(v);
- if(Number.isNaN(d.getTime()) && typeof v==='string') d=new Date(v.replace(' ','T'));
- return Number.isNaN(d.getTime())?null:d;
-}
-function parseValue(o){
- const v=pick(o,['valor','value','nivel','altura','observacion','result','lectura']);
- if(typeof v==='number')return Number.isFinite(v)?v:null;
- if(typeof v==='string'){const n=Number(v.trim().replace(',','.'));return Number.isFinite(n)?n:null}
- return null;
-}
-function fmtDate(d){return d?d.toLocaleString('es-AR',{dateStyle:'medium',timeStyle:'short'}):'Fecha no informada'}
-function setStatus(v){
- const el=$('status');el.className='status';
- if(v>=4.9){
-   el.textContent='Nivel de evacuación';
-   el.classList.add('evacuacion')
- }
- else if(v>=4.6){
-   el.textContent='Nivel de alerta';
-   el.classList.add('alerta')
- }
- else{
-   el.textContent='Debajo del nivel de alerta';
-   el.classList.add('normal')
- }
-function setStatus(v){
- const el=$('status');
- el.className='status';
 
- if(v>=4.9){
-   el.textContent='Nivel de evacuación';
-   el.classList.add('evacuacion');
- }
- else if(v>=4.6){
-   el.textContent='Nivel de alerta';
-   el.classList.add('alerta');
- }
- else{
-   el.textContent='Debajo del nivel de alerta';
-   el.classList.add('normal');
- }
-}
-function showError(msg){$('error').textContent=msg;$('error').classList.remove('hidden')}
-async function loadData(){
- $('refresh').disabled=true;$('refresh').textContent='Actualizando…';$('error').classList.add('hidden');
- $('loading').classList.remove('hidden');$('loading').textContent='Consultando mediciones de Prefectura…';
- try{
-const DATA_URL = 'https://luchovic.github.io/Rio-Victoria/data/victoria.json';
-
+const DATA_URL = './data/victoria.json';
 const $ = id => document.getElementById(id);
 
 function parseRows(data) {
-  return Array.isArray(data) ? data :
-    (Array.isArray(data.observaciones) ? data.observaciones : []);
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.observaciones)) return data.observaciones;
+  return [];
 }
 
 function parseDate(o) {
@@ -121,7 +63,7 @@ function parseDate(o) {
 
 function parseValue(o) {
   const v = o.valor ?? o.value ?? o.altura;
-  const n = Number(String(v).replace(',', '.'));
+  const n = Number(String(v).trim().replace(',', '.'));
   return Number.isFinite(n) ? n : null;
 }
 
@@ -154,7 +96,12 @@ function showError(msg) {
 }
 
 async function loadData() {
-  $('loading').textContent = 'Conectando con el archivo de mediciones...';
+  const btn = $('refresh');
+  btn.disabled = true;
+  btn.textContent = 'Actualizando…';
+  $('error').classList.add('hidden');
+  $('loading').classList.remove('hidden');
+  $('loading').textContent = 'Consultando mediciones...';
 
   try {
     const response = await fetch(DATA_URL + '?t=' + Date.now(), {
@@ -169,7 +116,10 @@ async function loadData() {
     const cutoff = Date.now() - 7 * 86400000;
 
     const rows = parseRows(data)
-      .map(o => ({ date: parseDate(o), value: parseValue(o) }))
+      .map(o => ({
+        date: parseDate(o),
+        value: parseValue(o)
+      }))
       .filter(x =>
         x.date &&
         x.value !== null &&
@@ -179,7 +129,7 @@ async function loadData() {
       .sort((a, b) => b.date - a.date);
 
     if (!rows.length) {
-      throw new Error('No hay mediciones válidas en los últimos 7 días.');
+      throw new Error('No hay observaciones válidas en los últimos 7 días.');
     }
 
     const latest = rows[0];
@@ -210,20 +160,14 @@ async function loadData() {
     $('loading').classList.add('hidden');
     $('readingBox').classList.add('hidden');
     $('tableWrap').textContent = 'Sin historial disponible.';
-    showError('No se pudo actualizar la medición. ' + e.message);
+    showError('No se pudo actualizar: ' + e.message);
   } finally {
     btn.disabled = false;
     btn.textContent = 'Actualizar medición';
   }
 }
 
-window.addEventListener('error', e => {
-  $('loading').textContent = 'ERROR: ' + e.message;
-});
-
-window.addEventListener('unhandledrejection', e => {
-  $('loading').textContent = 'ERROR: ' + e.reason;
-});
+$('refresh').addEventListener('click', loadData);
 loadData();
 
 if ('serviceWorker' in navigator) {
