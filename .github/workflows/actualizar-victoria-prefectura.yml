@@ -64,6 +64,8 @@ jobs:
 
           value_text = value_element.get_text(" ", strip=True).replace("\xa0", " ")
           date_text = date_element.get_text(" ", strip=True).replace("\xa0", " ")
+          print("DEBUG - Altura detectada:", value_text)
+          print("DEBUG - Fecha detectada:", date_text)
 
           value_match = re.search(r"([0-9]+(?:[,.][0-9]+)?)\s*m", value_text, re.I)
           date_match = re.search(
