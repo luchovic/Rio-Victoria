@@ -4,8 +4,12 @@
   "puerto": "Victoria",
   "alerta": 4.6,
   "evacuacion": 4.9,
-  "actualizado": "2026-12-09T07:58:59-03:00",
+  "actualizado": "2026-12-09T10:57:07-03:00",
   "observaciones": [
+    {
+      "fecha": "2026-12-09T08:00:00-03:00",
+      "valor": 5.3
+    },
     {
       "fecha": "2026-12-09T06:00:00-03:00",
       "valor": 5.3
