@@ -12,6 +12,9 @@
 header{background:linear-gradient(140deg,#123b56,#176b87);color:white;padding:25px 20px 22px;border-radius:0 0 24px 24px}h1{font-size:25px;margin:0 0 5px}header p{margin:0;color:#d6e9ef;font-size:14px}
 main{max-width:720px;margin:auto;padding:16px}.card{background:white;border-radius:18px;padding:17px;margin:0 0 14px;box-shadow:0 3px 14px #16384b12}h2{font-size:17px;margin:0 0 10px}.muted{color:var(--muted);font-size:13px;line-height:1.45}
 .reading{font-size:48px;font-weight:750;letter-spacing:-2px;line-height:1.1;margin:8px 0}.unit{font-size:18px;font-weight:600;letter-spacing:0}.status{display:inline-block;padding:7px 12px;border-radius:99px;font-size:13px;font-weight:700;background:#edf2f4;color:#435563}.status.normal{background:#e8f5ee;color:var(--green)}.status.alerta{background:#fff4d6;color:var(--yellow)}.status.evacuacion{background:#feeceb;color:var(--red)}
+.trend{display:inline-flex;align-items:center;gap:7px;margin:2px 0 8px;padding:7px 11px;border-radius:99px;font-size:13px;font-weight:750}.trend.up{background:#fff0ee;color:var(--red)}.trend.down{background:#e8f5ee;color:var(--green)}.trend.stable{background:#edf2f4;color:#52636c}.trend-detail{font-size:12px;color:var(--muted);margin:0 0 12px}
+.threshold-note{font-size:13px;font-weight:650;margin:9px 0 12px}.threshold-note.safe{color:var(--green)}.threshold-note.warning{color:var(--yellow)}.threshold-note.danger{color:var(--red)}
+.level-title{font-size:12px;font-weight:700;color:var(--muted);margin:15px 0 7px}.level-track{height:12px;border-radius:99px;position:relative;background:linear-gradient(to right,#5aa77b 0%,#5aa77b 40%,#e4b64f 40%,#e4b64f 60%,#d65b55 60%,#d65b55 100%);margin:0 5px 7px}.level-marker{position:absolute;top:-5px;width:4px;height:22px;border-radius:4px;background:#173042;border:1px solid white;transform:translateX(-50%);box-shadow:0 1px 3px #0004}.level-labels{display:flex;justify-content:space-between;gap:8px;font-size:10px;color:var(--muted)}.level-labels span:last-child{text-align:right}
 button,.btn{border:0;display:block;width:100%;text-align:center;text-decoration:none;padding:14px 16px;border-radius:12px;background:var(--navy);color:white;font-weight:650;font-size:15px;cursor:pointer}.secondary{background:#e2edf1;color:var(--navy)}.actions{display:grid;gap:10px;margin-top:13px}.note{font-size:12px;color:var(--muted);line-height:1.5}.error{color:#9b2c24;background:#fff0ee;padding:11px;border-radius:10px;font-size:13px;line-height:1.4}.loading{color:var(--muted);font-size:14px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 5px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}td:last-child,th:last-child{text-align:right}.hidden{display:none}footer{text-align:center;padding:8px 12px 28px;color:var(--muted);font-size:12px}
 </style>
 </head>
@@ -25,6 +28,12 @@ button,.btn{border:0;display:block;width:100%;text-align:center;text-decoration:
 <div class="reading"><span id="height">—</span><span class="unit"> m</span></div>
 <span id="status" class="status">Sin datos</span>
 <p id="measuredAt" class="muted"></p>
+<div id="trend" class="trend stable">→ ESTABLE</div>
+<p id="trendDetail" class="trend-detail">Comparación con la medición anterior.</p>
+<p id="thresholdNote" class="threshold-note"></p>
+<div class="level-title">REFERENCIA DE NIVELES</div>
+<div class="level-track"><div id="levelMarker" class="level-marker" style="left:50%"></div></div>
+<div class="level-labels"><span>Normal</span><span>4,60 m · Alerta</span><span>4,90 m · Evacuación</span></div>
 <p id="source" class="note">Fuente: Victoria (publicación vía Copernicus)).</p>
 </div>
 <div id="error" class="error hidden"></div>
@@ -76,17 +85,59 @@ function fmtDate(d) {
 
 function setStatus(v) {
   const el = $('status');
+  const note = $('thresholdNote');
   el.className = 'status';
+  note.className = 'threshold-note';
 
   if (v >= 4.9) {
-    el.textContent = 'Nivel de evacuación';
+    el.textContent = '⚠ SUPERÓ EVACUACIÓN';
     el.classList.add('evacuacion');
+    note.classList.add('danger');
+    note.textContent = (Math.round((v - 4.9) * 100)) + ' cm por encima del nivel de evacuación (4,90 m).';
   } else if (v >= 4.6) {
     el.textContent = 'Nivel de alerta';
     el.classList.add('alerta');
+    note.classList.add('warning');
+    note.textContent = 'A ' + Math.round((4.9 - v) * 100) + ' cm del nivel de evacuación (4,90 m).';
   } else {
     el.textContent = 'Debajo del nivel de alerta';
     el.classList.add('normal');
+    note.classList.add('safe');
+    note.textContent = 'A ' + Math.round((4.9 - v) * 100) + ' cm del nivel de evacuación (4,90 m).';
+  }
+
+  // Escala visual fija de 4,00 a 5,50 m; el marcador refleja la lectura real.
+  const position = Math.max(0, Math.min(100, ((v - 4.0) / 1.5) * 100));
+  $('levelMarker').style.left = position + '%';
+}
+
+function setTrend(rows) {
+  const el = $('trend');
+  const detail = $('trendDetail');
+  el.className = 'trend';
+
+  if (rows.length < 2) {
+    el.textContent = '→ TENDENCIA NO DISPONIBLE';
+    el.classList.add('stable');
+    detail.textContent = 'Se necesita una medición anterior para comparar.';
+    return;
+  }
+
+  const difference = rows[0].value - rows[1].value;
+  const centimeters = Math.round(Math.abs(difference) * 100);
+
+  if (difference > 0) {
+    el.textContent = '↑ SUBIENDO';
+    el.classList.add('up');
+    detail.textContent = '+' + centimeters + ' cm respecto de la medición anterior.';
+  } else if (difference < 0) {
+    el.textContent = '↓ BAJANDO';
+    el.classList.add('down');
+    detail.textContent = '−' + centimeters + ' cm respecto de la medición anterior.';
+  } else {
+    el.textContent = '→ ESTABLE';
+    el.classList.add('stable');
+    detail.textContent = 'Sin cambios respecto de la medición anterior.';
   }
 }
 
@@ -138,6 +189,7 @@ async function loadData() {
       latest.value.toFixed(2).replace('.', ',');
 
     setStatus(latest.value);
+    setTrend(rows);
 
     $('measuredAt').textContent =
       'Fecha y hora de medición: ' + fmtDate(latest.date);
