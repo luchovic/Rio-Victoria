@@ -83,7 +83,7 @@ jobs:
           hora = date_match.group(2) or "00:00"
 
           if not date_match.group(2):
-          print("AVISO: Copernicus no publicó la hora.")
+              print("AVISO: Copernicus no publicó la hora.")
 
           measured = datetime.strptime(
           fecha + " " + hora,
